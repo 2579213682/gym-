@@ -1,0 +1,235 @@
+# MinIO使用说明
+
+## 1. 什么是MinIO？
+
+MinIO就像一个"云端文件柜"，专门用来存储和管理文件。健身房需要存储会员头像、课程图片、教练证书等各种文件，MinIO就是帮你安全、高效地管理这些文件的工具。
+
+### 主要优势
+- 🚀 **高性能**：文件上传下载速度快
+- 🔒 **安全可靠**：支持权限控制和数据加密
+- 💰 **成本低**：开源免费，部署简单
+- 🌐 **兼容性好**：兼容Amazon S3 API
+
+### 健身房系统应用
+- 👤 **会员头像**：存储和展示会员个人头像
+- 📸 **课程图片**：上传课程宣传图和教学图片
+- 📄 **教练证书**：存储教练资格证书文件
+- 📊 **运动视频**：存储健身教学视频
+
+## 2. 环境搭建
+
+### Docker快速启动
+```bash
+# 启动MinIO服务
+docker run -d \
+  --name minio \
+  -p 9000:9000 \
+  -p 9001:9001 \
+  -e "MINIO_ROOT_USER=admin" \
+  -e "MINIO_ROOT_PASSWORD=admin123" \
+  -v /data:/data \
+  minio/minio server /data --console-address ":9001"
+```
+
+### 访问控制台
+- **API地址**：http://localhost:9000
+- **管理控制台**：http://localhost:9001
+- **用户名**：minioadmin
+- **密码**：minioadmin
+
+## 3. 项目配置
+
+### 核心文件位置
+- **配置文件**：`application.yml`中的MinIO配置
+- **属性类**：`gym-common/src/main/java/com/gym/config/MinioProp.java`
+- **配置类**：`gym-common/src/main/java/com/gym/config/MinioConfig.java`
+- **工具类**：`gym-common/src/main/java/com/gym/utils/MinioUtils.java`
+- **控制器**：`gym-service-web/src/main/java/com/gym/controller/FileController.java`
+
+### 配置说明
+项目已经配置好了MinIO的连接信息，包括服务器地址、访问密钥、存储桶名称等。默认使用 `gym-files` 作为存储桶名称。
+
+## 4. 文件上传流程
+
+### 基本上传步骤
+1. **选择文件**：前端用户选择要上传的文件
+2. **发送请求**：将文件发送到后端上传接口
+3. **文件验证**：检查文件类型、大小等
+4. **生成路径**：根据业务需求生成存储路径
+5. **上传到MinIO**：调用MinIO API存储文件
+6. **返回URL**：返回文件的访问地址
+
+### 文件访问
+上传成功后，可以通过返回的URL直接访问文件：
+```
+http://localhost:9000/gym-files/avatar/2024/01/15/user123.jpg
+```
+
+## 5. 常用功能示例
+
+### 会员头像上传
+```javascript
+// 前端上传头像
+async function uploadAvatar(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('type', 'avatar');
+    
+    try {
+        const response = await fetch('/api/file/upload', {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer ' + localStorage.getItem('token')
+            },
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.code === 200) {
+            console.log('头像上传成功：', result.data.url);
+            // 更新页面显示
+            document.getElementById('avatar').src = result.data.url;
+        } else {
+            console.error('上传失败：', result.message);
+        }
+    } catch (error) {
+        console.error('上传错误：', error);
+    }
+}
+```
+
+### 课程图片上传
+```javascript
+// 课程图片上传
+async function uploadCourseImage(file, courseId) {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('type', 'course');
+    formData.append('courseId', courseId);
+    
+    try {
+        const response = await fetch('/api/file/upload', {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer ' + localStorage.getItem('token')
+            },
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.code === 200) {
+            console.log('课程图片上传成功：', result.data.url);
+        }
+    } catch (error) {
+        console.error('上传失败：', error);
+    }
+}
+```
+
+## 6. 高级功能
+
+### 批量上传
+支持一次选择多个文件进行批量上传，提高操作效率。
+
+### 文件预览
+- **图片预览**：直接在浏览器中显示
+- **PDF预览**：支持在线预览PDF文档
+- **视频预览**：支持常见视频格式的在线播放
+
+### 文件管理
+- **文件列表**：查看已上传的文件
+- **文件删除**：删除不需要的文件
+- **文件重命名**：修改文件名称
+
+## 7. 安全配置
+
+### 访问权限
+- **公开访问**：头像、课程图片等可以公开访问
+- **私有访问**：个人证书、私密文件需要权限验证
+- **临时访问**：生成有时效性的访问链接
+
+### 文件验证
+- **类型检查**：只允许指定类型的文件上传
+- **大小限制**：限制单个文件的最大大小
+- **安全扫描**：检查文件是否包含恶意内容
+
+## 8. 性能优化
+
+### 上传优化
+- **分片上传**：大文件分片上传，提高成功率
+- **断点续传**：网络中断后可以继续上传
+- **压缩处理**：自动压缩图片，节省存储空间
+
+### 访问优化
+- **CDN加速**：配置CDN提高文件访问速度
+- **缓存策略**：设置合理的缓存时间
+- **负载均衡**：多个MinIO节点分担访问压力
+
+## 9. 常见问题
+
+### 上传失败
+**解决方案**：
+1. 检查文件大小是否超过限制
+2. 确认文件类型是否被允许
+3. 检查网络连接是否正常
+4. 验证MinIO服务是否正常运行
+
+### 文件无法访问
+**解决方案**：
+1. 检查文件URL是否正确
+2. 确认存储桶权限设置
+3. 检查MinIO服务状态
+4. 验证文件是否真实存在
+
+### 性能问题
+**解决方案**：
+1. 优化文件大小和格式
+2. 配置CDN加速
+3. 增加MinIO服务器资源
+4. 使用文件压缩
+
+## 10. 开发调试
+
+### 本地测试
+1. **启动MinIO**：确保Docker容器正常运行
+2. **检查配置**：验证application.yml中的配置
+3. **测试上传**：使用Postman或前端页面测试
+4. **查看文件**：在MinIO控制台查看上传的文件
+
+### 日志调试
+- **上传日志**：查看文件上传的详细过程
+- **错误日志**：分析上传失败的原因
+- **性能日志**：监控上传下载的性能
+
+## 11. 最佳实践
+
+### 文件组织
+- **按类型分类**：avatar、course、certificate等
+- **按时间分组**：年/月/日的目录结构
+- **命名规范**：使用有意义的文件名
+
+### 安全建议
+- **权限控制**：严格控制文件访问权限
+- **定期备份**：重要文件要定期备份
+- **监控告警**：设置存储空间和访问异常告警
+
+## 12. 总结
+
+MinIO是一个功能强大的对象存储解决方案。通过本文档，你应该掌握了：
+
+✅ **MinIO的基本概念**和应用场景  
+✅ **环境搭建**和项目配置  
+✅ **文件上传下载**的完整流程  
+✅ **前端集成**的实现方法  
+✅ **安全配置**和性能优化  
+✅ **问题排查**和最佳实践  
+
+记住：合理使用MinIO能够为你的应用提供稳定、高效的文件存储服务！
+
+---
+
+> 💡 **小贴士**：建议在开发阶段多使用MinIO控制台查看文件存储情况，有助于理解整个文件管理流程。
+
+> 📍 **代码参考**：具体的实现代码可以查看项目中的 `MinioUtils.java`、`FileController.java` 等文件。
